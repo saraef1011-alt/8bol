@@ -1,5 +1,5 @@
 const json=(data,status=200)=>new Response(JSON.stringify(data),{status,headers:{"content-type":"application/json; charset=utf-8","cache-control":"no-store"}});
-const clean=(v,n=32)=>String(v??"").replace(/[^\\p{L}\\p{N}_ -]/gu,"").trim().slice(0,n);
+const clean=(v,n=32)=>String(v??"").replace(/[^\p{L}\p{N}_ -]/gu,"").trim().slice(0,n);
 export class Room {
   constructor(ctx,env){this.ctx=ctx;this.env=env;this.sockets=new Map();this.state=null;this.ready=this.load();}
   async load(){this.state=await this.ctx.storage.get("state")||{code:"",players:[],spectators:[],balls:[],turn:0,phase:"waiting",groups:{},winner:null,history:[],createdAt:Date.now(),updatedAt:Date.now()};}
@@ -78,7 +78,7 @@ export default {
    const b=await request.json().catch(()=>({})),mode=b.mode==="shot"?"shot":"chat";
    const prompt=mode==="shot"?"برای وضعیت بیلیارد زیر یک ضربه پیشنهاد بده. فقط JSON معتبر با کلیدهای dx و dy و عدد بین -120 تا 120 بده. وضعیت: "+JSON.stringify(b.state||{}):String(b.message||"").slice(0,1200);
    const messages=[{role:"system",content:mode==="shot"?"You are a pool 8-ball strategy engine. Return only JSON.":"تو مربی دوستانه بیلیارد ۸ توپ هستی. فارسی پاسخ بده، کوتاه و دقیق و محترمانه."},{role:"user",content:prompt}];
-   try{const result=await env.AI.run("@cf/meta/llama-3.1-8b-instruct",{messages,max_tokens:mode==="shot"?80:240});if(mode==="shot"){const raw=result.response||"{}";const match=raw.match(/\\{[\\s\\S]*\\}/);const shot=match?JSON.parse(match[0]):{dx:40,dy:0};return json({shot:{dx:Math.max(-120,Math.min(120,Number(shot.dx)||0)),dy:Math.max(-120,Math.min(120,Number(shot.dy)||0))}});}return json({reply:result.response||"پاسخی دریافت نشد."});}catch{return json({reply:"فعلاً پاسخ هوشمند در دسترس نیست."},502);}
+   try{const result=await env.AI.run("@cf/meta/llama-3.1-8b-instruct",{messages,max_tokens:mode==="shot"?80:240});if(mode==="shot"){const raw=result.response||"{}";const match=raw.match(/\{[\s\S]*\}/);const shot=match?JSON.parse(match[0]):{dx:40,dy:0};return json({shot:{dx:Math.max(-120,Math.min(120,Number(shot.dx)||0)),dy:Math.max(-120,Math.min(120,Number(shot.dy)||0))}});}return json({reply:result.response||"پاسخی دریافت نشد."});}catch{return json({reply:"فعلاً پاسخ هوشمند در دسترس نیست."},502);}
   }
   if(u.pathname==="/api/profile"||u.pathname==="/api/leaderboard"){const id=env.PROFILES.idFromName("global-profiles");return env.PROFILES.get(id).fetch(request);}
   if(u.pathname==="/api/match"){const id=env.MATCHMAKER.idFromName("global-queue");return env.MATCHMAKER.get(id).fetch(request);}
