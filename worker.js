@@ -90,8 +90,9 @@ export class Lobby {
   }
   disconnect(id,ws){
     if(this.sessions.get(id)!==ws)return;
-    this.sessions.delete(id);this.players.delete(id);this.pending.delete(id);
-    for(const [target,req] of this.pending){if(req.fromId===id){this.pending.delete(target);this.send(target,"gameRequestCancelled",{reason:"بازیکن قطع شد"})}}
+    this.sessions.delete(id);this.players.delete(id);
+    const incoming=this.pending.get(id);if(incoming){this.pending.delete(id);const challenger=this.players.get(incoming.fromId);if(challenger){challenger.status="ready";this.send(incoming.fromId,"gameRequestCancelled",{reason:"بازیکن قطع شد"})}}
+    for(const [target,req] of this.pending){if(req.fromId===id){this.pending.delete(target);const receiver=this.players.get(target);if(receiver)receiver.status="ready";this.send(target,"gameRequestCancelled",{reason:"بازیکن قطع شد"})}}
     this.update();
   }
   async message(id,raw){
