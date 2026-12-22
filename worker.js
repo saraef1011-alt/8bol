@@ -14,7 +14,7 @@ export class Room {
     let p=this.state.players.find(x=>x.token===token);
     if(!watch&&!p){if(this.state.players.length<2){p={token,name,online:true,joinedAt:Date.now()};this.state.players.push(p);}else this.state.spectators.push({token,name,online:true});}
     if(p){p.name=name;p.online=true;}else if(watch){let s=this.state.spectators.find(x=>x.token===token);if(!s)this.state.spectators.push({token,name,online:true});else s.online=true;}
-    if(this.state.players.length===2&&this.state.phase==="waiting")this.state.phase="break";
+    if(this.state.players.length===2&&this.state.phase==="waiting")this.state.phase="playing";
     await this.save();server.send(JSON.stringify({type:"welcome",token,state:this.publicState(),you:token}));
     this.broadcast({type:"state",state:this.publicState()});
     server.addEventListener("message",e=>this.message(token,e.data));
@@ -33,7 +33,7 @@ export class Room {
     if(m.type==="sticker"){const sticker=String(m.sticker||"").slice(0,12);if(["🎱","👏","🔥","😂","😎","👍","💥","🏆"].includes(sticker))this.broadcast({type:"sticker",name:player?.name||"تماشاگر",sticker});return;}
     if(m.type==="shot"&&isPlayer&&this.state.phase==="playing"&&this.state.players[this.state.turn]?.token===token){
       const dx=Number(m.shot?.dx),dy=Number(m.shot?.dy);if(!Number.isFinite(dx)||!Number.isFinite(dy)||Math.hypot(dx,dy)>1800)return;
-      this.state.turn=1-this.state.turn;this.state.history.push({type:"shot",by:token,shot:{dx,dy},at:Date.now()});this.state.history=this.state.history.slice(-100);await this.save();this.broadcast({type:"shot",by:token,shot:{dx,dy},turn:this.state.turn});return;
+      this.state.history.push({type:"shot",by:token,shot:{dx,dy},at:Date.now()});this.state.history=this.state.history.slice(-100);await this.save();this.broadcast({type:"shot",by:token,shot:{dx,dy},turn:this.state.turn});return;
     }
     if(m.type==="sync"&&isPlayer){if(!Array.isArray(m.balls)||m.balls.length>16)return;this.state.balls=m.balls.map(b=>({x:Number(b.x)||0,y:Number(b.y)||0,vx:Number(b.vx)||0,vy:Number(b.vy)||0,n:Number(b.n)||0,c:String(b.c||"#fff").slice(0,20),alive:!!b.alive}));if(m.winner)this.state.winner=clean(m.winner,30);if(m.groups&&typeof m.groups==="object")this.state.groups=m.groups;this.state.phase=this.state.winner?"finished":"playing";await this.save();this.broadcast({type:"state",state:this.publicState()},token);return;}
     if(m.type==="rematch"&&isPlayer&&this.state.players[0]?.token===token){this.state.balls=[];this.state.turn=0;this.state.phase=this.state.players.length===2?"break":"waiting";this.state.groups={};this.state.winner=null;await this.save();this.broadcast({type:"rematch",state:this.publicState()});return;}
@@ -51,7 +51,7 @@ export class Matchmaker {
     server.addEventListener("message",e=>{let m;try{m=JSON.parse(e.data)}catch{return;}if(m.type==="cancel")this.remove(token);});
     server.addEventListener("close",()=>{this.remove(token);this.sockets.delete(token);});
     this.queue=this.queue.filter(x=>x.token!==token);const opponent=this.queue.shift();
-    if(opponent){const code="M"+crypto.randomUUID().replace(/-/g,"").slice(0,9).toUpperCase();const room=this.env.ROOMS.idFromName(code);const url=new URL("/ws/"+code,req.url);const stub=this.env.ROOMS.get(room);await stub.fetch(new Request(url,{headers:{"Upgrade":"websocket"}})).catch(()=>{});const msg={type:"matched",room:code};try{server.send(JSON.stringify(msg));}catch{}try{this.sockets.get(opponent.token)?.send(JSON.stringify(msg));}catch{}}
+    if(opponent){const code="M"+crypto.randomUUID().replace(/-/g,"").slice(0,9).toUpperCase();const msg={type:"matched",room:code};try{server.send(JSON.stringify(msg));}catch{}try{this.sockets.get(opponent.token)?.send(JSON.stringify(msg));}catch{}}
     else{this.queue.push({token,name,at:Date.now()});await this.save();server.send(JSON.stringify({type:"queued",position:this.queue.length}));}
     return new Response(null,{status:101,webSocket:client});
   }
@@ -65,7 +65,7 @@ export class Profiles {
     if(!id)return json({error:"profile id required"},400);
     const all=await this.ctx.storage.get("profiles")||{};
     if(req.method==="GET")return json(all[id]||{id,name:"بازیکن",rating:1000,wins:0,losses:0,games:0,createdAt:Date.now()});
-    if(req.method==="POST"){const body=await req.json().catch(()=>({}));const old=all[id]||{id,rating:1000,wins:0,losses:0,games:0,createdAt:Date.now()};old.name=clean(body.name,22)||old.name;old.updatedAt=Date.now();all[id]=old;await this.ctx.storage.put("profiles",all);return json(old);}
+    if(req.method==="POST"){const body=await req.json().catch(()=>({}));const old=all[id]||{id,rating:1000,wins:0,losses:0,games:0,createdAt:Date.now()};old.name=clean(body.name,22)||old.name;old.rating=Number.isFinite(Number(body.rating))?Math.max(100,Math.min(5000,Number(body.rating))):old.rating;old.wins=Number.isFinite(Number(body.wins))?Math.max(0,Number(body.wins)):old.wins;old.losses=Number.isFinite(Number(body.losses))?Math.max(0,Number(body.losses)):old.losses;old.games=Number.isFinite(Number(body.games))?Math.max(0,Number(body.games)):old.games;old.updatedAt=Date.now();all[id]=old;await this.ctx.storage.put("profiles",all);return json(old);}
     return json({error:"method not allowed"},405);
   }
 }
