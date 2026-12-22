@@ -36,7 +36,7 @@ export class Room {
       this.state.history.push({type:"shot",by:token,shot:{dx,dy},at:Date.now()});this.state.history=this.state.history.slice(-100);await this.save();this.broadcast({type:"shot",by:token,shot:{dx,dy},turn:this.state.turn});return;
     }
     if(m.type==="sync"&&isPlayer){if(!Array.isArray(m.balls)||m.balls.length>16)return;this.state.balls=m.balls.map(b=>({x:Number(b.x)||0,y:Number(b.y)||0,vx:Number(b.vx)||0,vy:Number(b.vy)||0,n:Number(b.n)||0,c:String(b.c||"#fff").slice(0,20),alive:!!b.alive}));if(m.winner)this.state.winner=clean(m.winner,30);if(m.groups&&typeof m.groups==="object")this.state.groups=m.groups;this.state.phase=this.state.winner?"finished":"playing";await this.save();this.broadcast({type:"state",state:this.publicState()},token);return;}
-    if(m.type==="rematch"&&isPlayer&&this.state.players[0]?.token===token){this.state.balls=[];this.state.turn=0;this.state.phase=this.state.players.length===2?"break":"waiting";this.state.groups={};this.state.winner=null;await this.save();this.broadcast({type:"rematch",state:this.publicState()});return;}
+    if(m.type==="rematch"&&isPlayer&&this.state.players[0]?.token===token){this.state.balls=[];this.state.turn=0;this.state.phase=this.state.players.length===2?"playing":"waiting";this.state.groups={};this.state.winner=null;await this.save();this.broadcast({type:"rematch",state:this.publicState()});return;}
     if(m.type==="result"&&isPlayer&&this.state.phase!=="finished"){const winner=clean(m.winner,22);if(winner){this.state.winner=winner;this.state.phase="finished";await this.save();this.broadcast({type:"result",winner});}}
   }
 }
@@ -51,7 +51,7 @@ export class Matchmaker {
     server.addEventListener("message",e=>{let m;try{m=JSON.parse(e.data)}catch{return;}if(m.type==="cancel")this.remove(token);});
     server.addEventListener("close",()=>{this.remove(token);this.sockets.delete(token);});
     this.queue=this.queue.filter(x=>x.token!==token);const opponent=this.queue.shift();
-    if(opponent){const code="M"+crypto.randomUUID().replace(/-/g,"").slice(0,9).toUpperCase();const msg={type:"matched",room:code};try{server.send(JSON.stringify(msg));}catch{}try{this.sockets.get(opponent.token)?.send(JSON.stringify(msg));}catch{}}
+    if(opponent){await this.save();const code="M"+crypto.randomUUID().replace(/-/g,"").slice(0,9).toUpperCase();const msg={type:"matched",room:code};try{server.send(JSON.stringify(msg));}catch{}try{this.sockets.get(opponent.token)?.send(JSON.stringify(msg));}catch{}}
     else{this.queue.push({token,name,at:Date.now()});await this.save();server.send(JSON.stringify({type:"queued",position:this.queue.length}));}
     return new Response(null,{status:101,webSocket:client});
   }
