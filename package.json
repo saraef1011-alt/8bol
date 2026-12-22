@@ -1,0 +1,8 @@
+{
+  "name": "8bol-cloudflare-game",
+  "private": true,
+  "version": "1.0.0",
+  "scripts": {
+    "check": "node --check worker.js && node --check public/app.js"
+  }
+}
