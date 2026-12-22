@@ -1,19 +1,31 @@
-# 8bol — Online 8-ball pool
+# 8BOL — بازی آنلاین بیلیارد ۸ توپ
 
-Cloudflare Workers + Durable Objects + Workers AI.
+یک بازی مرورگری فارسی با میز گرافیکی Canvas، فیزیک توپ‌ها، اتاق آنلاین و دستیار Workers AI؛ مناسب استقرار روی Cloudflare Workers.
 
-## Deploy
-1. Create a Cloudflare Worker project connected to this repository.
-2. Keep the repository root as the build directory.
-3. Put the browser app at \`public/index.html\`.
-4. Deploy with Wrangler. The \`AI\` binding and \`ROOMS\` Durable Object are declared in \`wrangler.toml\`.
-5. Confirm Workers AI is enabled for the account and deploy the Durable Object migration.
+## قابلیت‌های پیاده‌سازی‌شده در کد فعلی
+- میز گرافیکی واکنش‌گرا و چیدمان ۱۶ توپ، حرکت و برخورد، باندها و سوراخ‌ها
+- حالت تمرینی دونفره روی یک دستگاه
+- حالت بازی با حریف هوش مصنوعی: درخواست انتخاب ضربه از Workers AI
+- اتاق خصوصی با کد، اتصال WebSocket و نگهداری وضعیت اتاق در Durable Object
+- مسابقه سریع با صف سراسری Durable Object
+- چت اتاق، پیام خصوصی پایه و استیکر
+- حالت تماشاگر با اتصال فقط‌خواندنی از سمت رابط
+- پروفایل و جدول رتبه‌بندی با ذخیره Durable Object
+- چت فارسی دستیار هوشمند
+- تلاش برای اتصال مجدد WebSocket و نگهداری نام/شناسه بازیکن در مرورگر
 
-## Current implementation
-- Canvas pool table and basic ball motion/collisions
-- Room WebSocket endpoint, join/presence, chat and rematch messages
-- Workers AI chat endpoint
-- Responsive lobby and game UI
+## استقرار روی Cloudflare
+1. مخزن را به یک Worker متصل کن و ریشه پروژه را به‌عنوان Root directory بگذار.
+2. Build command لازم نیست؛ فایل اصلی worker.js است.
+3. مطمئن شو Workers AI برای حساب فعال است.
+4. wrangler.toml شامل bindingهای AI و سه Durable Object است. migrationهای v1 و v2 باید اجرا شوند.
+5. پس از deploy، مسیر /api/health باید وضعیت سرویس را برگرداند.
 
-## Important
-This is an initial playable foundation, not a verified production-grade billiards simulation. Official 8-ball foul handling, turn/group assignment, secure authoritative physics, matchmaking queue, persistent profiles/rankings/history, spectator mode, reconnect recovery, private messaging, stickers, and AI opponent decision-making still require implementation and end-to-end testing before calling the game feature-complete.
+## نکته مهم درباره نسخه
+این پیاده‌سازی یک نسخه قابل‌بازی اولیه/بتا است، نه موتور مسابقات رسمی و ضدتقلب. فیزیک در مرورگر شبیه‌سازی می‌شود و همگام‌سازی اتاق از کلاینت بازی‌کننده می‌آید؛ بنابراین هنوز سرور مرجعِ کامل برای فیزیک و داوری نیست. قوانین خطاها، گروه‌ها و توپ ۸ به شکل پایه پیاده شده‌اند و برای مسابقات رسمی باید با آزمون‌های سناریویی تکمیل شوند. حریف AI از مدل زبانی برای پیشنهاد ضربه استفاده می‌کند و قدرت بازی آن تضمین‌شده نیست. پیام خصوصی فعلاً بر اساس اتصال آنلاین مقصد کار می‌کند. پروفایل و رتبه ذخیره می‌شوند، اما سیستم امنیت حساب/احراز هویت واقعی وجود ندارد؛ شناسه مرورگر به‌تنهایی هویت امن محسوب نمی‌شود.
+
+## فایل‌ها
+- worker.js: API، Durable Objects، اتاق‌ها، صف مسابقه، پروفایل و Workers AI
+- public/index.html: پوسته برنامه
+- public/style.css: طراحی واکنش‌گرا
+- public/app.js: منطق بازی و رابط کاربری
