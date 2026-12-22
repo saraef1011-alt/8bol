@@ -35,7 +35,7 @@ export class Room {
       const dx=Number(m.shot?.dx),dy=Number(m.shot?.dy);if(!Number.isFinite(dx)||!Number.isFinite(dy)||Math.hypot(dx,dy)>1800)return;
       this.state.history.push({type:"shot",by:token,shot:{dx,dy},at:Date.now()});this.state.history=this.state.history.slice(-100);await this.save();this.broadcast({type:"shot",by:token,shot:{dx,dy},turn:this.state.turn});return;
     }
-    if(m.type==="sync"&&isPlayer){if(!Array.isArray(m.balls)||m.balls.length>16)return;this.state.balls=m.balls.map(b=>({x:Number(b.x)||0,y:Number(b.y)||0,vx:Number(b.vx)||0,vy:Number(b.vy)||0,n:Number(b.n)||0,c:String(b.c||"#fff").slice(0,20),alive:!!b.alive}));if(m.winner)this.state.winner=clean(m.winner,30);if(m.groups&&typeof m.groups==="object")this.state.groups=m.groups;this.state.phase=this.state.winner?"finished":"playing";await this.save();this.broadcast({type:"state",state:this.publicState()},token);return;}
+    if(m.type==="sync"&&isPlayer){if(!Array.isArray(m.balls)||m.balls.length>16)return;this.state.balls=m.balls.map(b=>({x:Number(b.x)||0,y:Number(b.y)||0,vx:Number(b.vx)||0,vy:Number(b.vy)||0,n:Number(b.n)||0,c:String(b.c||"#fff").slice(0,20),alive:!!b.alive}));if(Number.isInteger(m.turn))this.state.turn=Math.max(0,Math.min(1,m.turn));if(m.winner)this.state.winner=clean(m.winner,30);if(m.groups&&typeof m.groups==="object")this.state.groups=m.groups;this.state.phase=this.state.winner?"finished":"playing";await this.save();this.broadcast({type:"state",state:this.publicState()},token);return;}
     if(m.type==="rematch"&&isPlayer&&this.state.players[0]?.token===token){this.state.balls=[];this.state.turn=0;this.state.phase=this.state.players.length===2?"playing":"waiting";this.state.groups={};this.state.winner=null;await this.save();this.broadcast({type:"rematch",state:this.publicState()});return;}
     if(m.type==="result"&&isPlayer&&this.state.phase!=="finished"){const winner=clean(m.winner,22);if(winner){this.state.winner=winner;this.state.phase="finished";await this.save();this.broadcast({type:"result",winner});}}
   }
@@ -69,6 +69,60 @@ export class Profiles {
     return json({error:"method not allowed"},405);
   }
 }
+
+export class Lobby {
+  constructor(ctx,env){this.ctx=ctx;this.env=env;this.sessions=new Map();this.players=new Map();this.pending=new Map();}
+  send(id,type,data){const ws=this.sessions.get(id);if(ws?.readyState===1)try{ws.send(JSON.stringify({type,data}))}catch{}}
+  list(){return [...this.players.values()].map(p=>({id:p.id,name:p.name,status:p.status||"ready",avatar:"🎱",lastSeen:p.lastSeen||Date.now()}))}
+  update(){const data=JSON.stringify({type:"playerListUpdate",data:this.list()});for(const ws of this.sessions.values())if(ws.readyState===1)try{ws.send(data)}catch{}}
+  async fetch(req){
+    if(req.headers.get("Upgrade")!=="websocket")return json({ok:true,online:this.players.size});
+    const u=new URL(req.url),id=clean(u.searchParams.get("token"),80),name=clean(u.searchParams.get("name"),22)||"بازیکن";
+    if(!id)return json({error:"token required"},400);
+    const pair=new WebSocketPair(),client=pair[0],server=pair[1];server.accept();
+    const old=this.sessions.get(id);if(old&&old.readyState===1)try{old.close(4001,"reconnected")}catch{}
+    this.sessions.set(id,server);this.players.set(id,{id,name,status:"ready",lastSeen:Date.now()});
+    server.send(JSON.stringify({type:"welcome",data:{id}}));server.send(JSON.stringify({type:"playerListUpdate",data:this.list()}));this.update();
+    server.addEventListener("message",e=>this.message(id,e.data));
+    server.addEventListener("close",()=>this.disconnect(id,server));
+    server.addEventListener("error",()=>this.disconnect(id,server));
+    return new Response(null,{status:101,webSocket:client});
+  }
+  disconnect(id,ws){
+    if(this.sessions.get(id)!==ws)return;
+    this.sessions.delete(id);this.players.delete(id);this.pending.delete(id);
+    for(const [target,req] of this.pending){if(req.fromId===id){this.pending.delete(target);this.send(target,"gameRequestCancelled",{reason:"بازیکن قطع شد"})}}
+    this.update();
+  }
+  async message(id,raw){
+    let m;try{m=JSON.parse(raw)}catch{return}
+    const d=m.data||{},p=this.players.get(id);if(!p)return;
+    p.lastSeen=Date.now();
+    if(m.type==="heartbeat"||m.type==="ping"){this.send(id,"pong");return}
+    if(m.type==="setStatus"){const allowed=["ready","searching","playing"];if(allowed.includes(d.status)){p.status=d.status;this.update()}return}
+    if(m.type==="updateName"){p.name=clean(d.name,22)||p.name;this.update();return}
+    if(m.type==="requestGame"){
+      const targetId=String(d.targetId||""),target=this.players.get(targetId);
+      if(!target||!this.sessions.has(targetId))return this.send(id,"gameRequestError",{message:"این بازیکن دیگر آنلاین نیست"});
+      if(targetId===id)return this.send(id,"gameRequestError",{message:"نمی‌توانی به خودت درخواست بدهی"});
+      if(target.status!=="ready"||p.status!=="ready")return this.send(id,"gameRequestError",{message:"یکی از بازیکنان در حال بازی یا جست‌وجوی حریف است"});
+      this.pending.set(targetId,{fromId:id,fromName:p.name,at:Date.now()});p.status="requesting";target.status="requested";
+      this.send(targetId,"gameRequest",{fromId:id,fromName:p.name});this.send(id,"requestSent",{targetId,targetName:target.name});this.update();return;
+    }
+    if(m.type==="acceptGame"){
+      const req=this.pending.get(id);if(!req||req.fromId!==String(d.fromId||""))return this.send(id,"gameRequestError",{message:"درخواست بازی منقضی شده است"});
+      const challenger=this.players.get(req.fromId);if(!challenger||!this.sessions.has(req.fromId))return this.send(id,"gameRequestError",{message:"بازیکن درخواست‌دهنده آفلاین شد"});
+      this.pending.delete(id);const room="L"+crypto.randomUUID().replace(/-/g,"").slice(0,9).toUpperCase();
+      p.status="playing";challenger.status="playing";
+      this.send(id,"gameMatched",{room,opponent:challenger.name});this.send(req.fromId,"gameMatched",{room,opponent:p.name});this.update();return;
+    }
+    if(m.type==="rejectGame"){
+      const req=this.pending.get(id);if(!req||req.fromId!==String(d.fromId||""))return;
+      this.pending.delete(id);p.status="ready";const challenger=this.players.get(req.fromId);if(challenger){challenger.status="ready";this.send(req.fromId,"gameRejected",{byName:p.name})}this.update();return;
+    }
+  }
+}
+
 export default {
  async fetch(request,env){
   const u=new URL(request.url);
@@ -81,6 +135,7 @@ export default {
    try{const result=await env.AI.run("@cf/google/gemma-4-26b-a4b-it",{messages,max_tokens:mode==="shot"?80:240,chat_template_kwargs:{enable_thinking:false}});if(mode==="shot"){const raw=result.response||"{}";const match=raw.match(/\{[\s\S]*\}/);const shot=match?JSON.parse(match[0]):{dx:40,dy:0};let dx=Math.max(-120,Math.min(120,Number(shot.dx)||0)),dy=Math.max(-120,Math.min(120,Number(shot.dy)||0));if(Math.hypot(dx,dy)<8){dx=65;dy=18;}return json({shot:{dx,dy}});}return json({reply:result.response||"پاسخی دریافت نشد."});}catch{return json({reply:"فعلاً پاسخ هوشمند در دسترس نیست."},502);}
   }
   if(u.pathname==="/api/profile"||u.pathname==="/api/leaderboard"){const id=env.PROFILES.idFromName("global-profiles");return env.PROFILES.get(id).fetch(request);}
+  if(u.pathname==="/api/lobby"){const id=env.LOBBY.idFromName("global-lobby");return env.LOBBY.get(id).fetch(request);}
   if(u.pathname==="/api/match"){const id=env.MATCHMAKER.idFromName("global-queue");return env.MATCHMAKER.get(id).fetch(request);}
   if(u.pathname.startsWith("/ws/")){const code=clean(u.pathname.split("/").pop(),32);if(!code)return json({error:"invalid room"},400);const id=env.ROOMS.idFromName(code);return env.ROOMS.get(id).fetch(request);}
   return env.ASSETS.fetch(request);
