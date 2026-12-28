@@ -10,25 +10,77 @@ function setup(){balls=[{n:0,x:300,y:330,vx:0,vy:0,alive:true}];const order=[1,9
 function ballColor(n){return n===0?"#f8f5e9":palette[n]}
 function drawBall(b){
  if(!b.alive)return;
- const speed=Math.hypot(b.vx||0,b.vy||0),a=b.angle||0;
- ctx.save();ctx.shadowColor="#000b";ctx.shadowBlur=8;ctx.shadowOffsetY=5;
- let base=ctx.createRadialGradient(b.x-6,b.y-7,1,b.x+2,b.y+2,R+2);
- base.addColorStop(0,"#ffffff");base.addColorStop(.16,ballColor(b.n));base.addColorStop(.78,ballColor(b.n));base.addColorStop(1,"#111a");
- ctx.beginPath();ctx.arc(b.x,b.y,R,0,Math.PI*2);ctx.fillStyle=base;ctx.fill();ctx.restore();
- if(b.n>8){
-   ctx.save();ctx.translate(b.x,b.y);ctx.rotate(a);ctx.beginPath();ctx.arc(0,0,R-1,0,Math.PI*2);ctx.clip();
-   ctx.fillStyle="#f7f4e9";ctx.fillRect(-R,-6,R*2,12);ctx.restore();
+ const speed=Math.hypot(b.vx||0,b.vy||0),angle=b.angle||0;
+ ctx.save();
+ // Soft contact shadow and subtle motion trail.
+ ctx.globalAlpha=Math.min(.22,speed/28);
+ if(speed>2){ctx.strokeStyle="#d7f5df";ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(b.x-(b.vx||0)*1.8,b.y-(b.vy||0)*1.8);ctx.lineTo(b.x,b.y);ctx.stroke()}
+ ctx.globalAlpha=1;
+ ctx.shadowColor="#00180eaa";ctx.shadowBlur=10;ctx.shadowOffsetY=5;
+ const base=ctx.createRadialGradient(b.x-6,b.y-8,1,b.x+2,b.y+3,R+3);
+ base.addColorStop(0,"#ffffff");base.addColorStop(.12, b.n===0?"#fffef4":ballColor(b.n));
+ base.addColorStop(.72,ballColor(b.n));base.addColorStop(1,"#171b18");
+ ctx.beginPath();ctx.arc(b.x,b.y,R,0,Math.PI*2);ctx.fillStyle=base;ctx.fill();
+ ctx.shadowColor="transparent";ctx.shadowBlur=0;ctx.shadowOffsetY=0;
+ ctx.save();ctx.translate(b.x,b.y);ctx.rotate(angle);
+ if(b.n>8){ctx.save();ctx.beginPath();ctx.arc(0,0,R-1,0,Math.PI*2);ctx.clip();ctx.fillStyle="#fffdf3";ctx.fillRect(-R,-6,R*2,12);ctx.restore()}
+ // Fine specular rim and directional rolling highlight.
+ ctx.beginPath();ctx.arc(0,0,R-1,0,Math.PI*2);ctx.strokeStyle="#ffffffb8";ctx.lineWidth=.8;ctx.stroke();
+ const shine=ctx.createRadialGradient(-6,-8,0,-5,-6,9);
+ shine.addColorStop(0,"#ffffff");shine.addColorStop(.32,"#ffffff99");shine.addColorStop(1,"#ffffff00");
+ ctx.fillStyle=shine;ctx.beginPath();ctx.arc(-5,-6,9,0,Math.PI*2);ctx.fill();
+ if(b.n>0){
+   ctx.beginPath();ctx.arc(0,0,6.6,0,Math.PI*2);ctx.fillStyle="#fffdf4";ctx.fill();
+   ctx.fillStyle="#171717";ctx.font="bold 8px Arial";ctx.textAlign="center";ctx.textBaseline="middle";ctx.fillText(String(b.n),0,.4);
+ }else{
+   ctx.beginPath();ctx.arc(0,0,3.2,0,Math.PI*2);ctx.fillStyle="#d8d5c9";ctx.fill();
  }
- ctx.save();ctx.beginPath();ctx.arc(b.x,b.y,R-1,0,Math.PI*2);ctx.strokeStyle="#ffffffaa";ctx.lineWidth=1;ctx.stroke();
- const hx=b.x+Math.cos(a)*4-4,hy=b.y+Math.sin(a)*4-5;
- const shine=ctx.createRadialGradient(hx,hy,0,hx,hy,6);shine.addColorStop(0,"#ffffffdd");shine.addColorStop(1,"#ffffff00");
- ctx.fillStyle=shine;ctx.beginPath();ctx.arc(hx,hy,6,0,Math.PI*2);ctx.fill();
- if(b.n>0){ctx.beginPath();ctx.arc(b.x,b.y,6.8,0,Math.PI*2);ctx.fillStyle="#fff";ctx.fill();ctx.fillStyle="#111";ctx.font="bold 9px Arial";ctx.textAlign="center";ctx.textBaseline="middle";ctx.fillText(b.n,b.x,b.y+.5)}
- else{ctx.beginPath();ctx.arc(b.x,b.y,3.5,0,Math.PI*2);ctx.fillStyle="#d9d7cf";ctx.fill()}
- if(speed>1.2){ctx.globalAlpha=Math.min(.42,speed/28);ctx.strokeStyle="#fff";ctx.lineWidth=.7;ctx.beginPath();ctx.arc(b.x,b.y,R-2,a,a+Math.PI*.7);ctx.stroke()}
- ctx.restore();
+ ctx.restore();ctx.restore();
 }
-function draw(){ctx.clearRect(0,0,W,H);let grad=ctx.createLinearGradient(0,0,0,H);grad.addColorStop(0,"#087346");grad.addColorStop(1,"#03452c");ctx.fillStyle=grad;ctx.fillRect(0,0,W,H);ctx.strokeStyle="#8dd0a7";ctx.lineWidth=3;ctx.strokeRect(rail,rail,W-rail*2,H-rail*2);ctx.strokeStyle="#ffffff20";ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(W*.25,rail);ctx.lineTo(W*.25,H-rail);ctx.stroke();for(let [x,y] of pockets){let g=ctx.createRadialGradient(x-3,y-3,2,x,y,28);g.addColorStop(0,"#020604");g.addColorStop(.8,"#070b08");g.addColorStop(1,"#9c7543");ctx.fillStyle=g;ctx.beginPath();ctx.arc(x,y,27,0,Math.PI*2);ctx.fill()}balls.forEach(drawBall);if(drag&&aim){ctx.save();ctx.setLineDash([9,8]);ctx.strokeStyle="#fff9d9";ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(drag.x,drag.y);ctx.lineTo(drag.x+(drag.x-aim.x)*2.3,drag.y+(drag.y-aim.y)*2.3);ctx.stroke();ctx.restore();ctx.beginPath();ctx.arc(drag.x,drag.y,21,0,Math.PI*2);ctx.strokeStyle="#fff8";ctx.stroke()}if(ballInHand){ctx.fillStyle="#fff";ctx.font="bold 17px Tahoma";ctx.textAlign="center";ctx.fillText("توپ سفید را در محل دلخواه قرار بده",W/2,28)}}
+function draw(){
+ ctx.clearRect(0,0,W,H);
+ // Premium felt with layered light falloff.
+ const felt=ctx.createLinearGradient(0,0,0,H);
+ felt.addColorStop(0,"#087b4b");felt.addColorStop(.48,"#05633d");felt.addColorStop(1,"#03472f");
+ ctx.fillStyle=felt;ctx.fillRect(0,0,W,H);
+ const glow=ctx.createRadialGradient(W*.48,H*.42,30,W*.48,H*.42,W*.72);
+ glow.addColorStop(0,"#ffffff0d");glow.addColorStop(1,"#00190e30");
+ ctx.fillStyle=glow;ctx.fillRect(0,0,W,H);
+ // Subtle felt weave; deterministic so it never flickers.
+ ctx.save();ctx.globalAlpha=.12;ctx.strokeStyle="#b9e8c9";ctx.lineWidth=.45;
+ for(let y=58;y<H-58;y+=9){ctx.beginPath();ctx.moveTo(58,y);ctx.lineTo(W-58,y);ctx.stroke()}
+ ctx.globalAlpha=.08;ctx.strokeStyle="#001d12";
+ for(let x=58;x<W-58;x+=11){ctx.beginPath();ctx.moveTo(x,58);ctx.lineTo(x,H-58);ctx.stroke()}
+ ctx.restore();
+ // Cushion rails and polished inner edge.
+ ctx.strokeStyle="#b5e3c2";ctx.lineWidth=4;ctx.strokeRect(rail,rail,W-rail*2,H-rail*2);
+ ctx.strokeStyle="#d4b77a";ctx.lineWidth=2;ctx.strokeRect(rail+5,rail+5,W-(rail+5)*2,H-(rail+5)*2);
+ ctx.strokeStyle="#ffffff25";ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(W*.25,rail+8);ctx.lineTo(W*.25,H-rail-8);ctx.stroke();
+ // Diamond sights on both long rails.
+ for(let x=120;x<W-100;x+=120){for(const y of [rail/2,H-rail/2]){ctx.save();ctx.translate(x,y);ctx.rotate(Math.PI/4);ctx.fillStyle="#e9d4a0";ctx.fillRect(-3,-3,6,6);ctx.restore()}}
+ // Pocket mouths with deep centers and metallic lips.
+ for(const [x,y] of pockets){
+   const rim=ctx.createRadialGradient(x-5,y-6,3,x,y,31);
+   rim.addColorStop(0,"#010805");rim.addColorStop(.72,"#020906");rim.addColorStop(.86,"#171d17");rim.addColorStop(1,"#b28a52");
+   ctx.fillStyle=rim;ctx.beginPath();ctx.arc(x,y,29,0,Math.PI*2);ctx.fill();
+   ctx.beginPath();ctx.arc(x,y,23,0,Math.PI*2);ctx.fillStyle="#020604";ctx.fill();
+ }
+ // Balls are sorted so the cue ball's highlight stays crisp.
+ balls.forEach(drawBall);
+ if(drag&&aim){
+   const dx=drag.x-aim.x,dy=drag.y-aim.y,len=Math.hypot(dx,dy)||1;
+   ctx.save();ctx.setLineDash([8,8]);ctx.strokeStyle="#fff9d9";ctx.lineWidth=2;
+   ctx.beginPath();ctx.moveTo(drag.x,drag.y);ctx.lineTo(drag.x+dx*2.3,drag.y+dy*2.3);ctx.stroke();
+   // Cue stick: tapered wood shaft, dark butt and a small chalk tip.
+   ctx.setLineDash([]);ctx.lineCap="round";
+   const ux=dx/len,uy=dy/len,start=drag.x-ux*30,end=drag.x-ux*(90+Math.min(90,len*.7));
+   ctx.strokeStyle="#24180f";ctx.lineWidth=10;ctx.beginPath();ctx.moveTo(start-ux*8,drag.y-uy*8);ctx.lineTo(end,drag.y-uy*(90+Math.min(90,len*.7)));ctx.stroke();
+   ctx.strokeStyle="#c58b4d";ctx.lineWidth=6;ctx.beginPath();ctx.moveTo(start,drag.y);ctx.lineTo(end+ux*12,drag.y-uy*(90+Math.min(90,len*.7)));ctx.stroke();
+   ctx.strokeStyle="#f1d8a2";ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(start,drag.y);ctx.lineTo(start-ux*12,drag.y+uy*12);ctx.stroke();
+   ctx.restore();
+ }
+ if(ballInHand){ctx.fillStyle="#fff";ctx.font="bold 17px Tahoma";ctx.textAlign="center";ctx.fillText("توپ سفید را در محل دلخواه قرار بده",W/2,28)}
+}
 function moving(){return balls.some(b=>b.alive&&Math.hypot(b.vx,b.vy)>.12)}
 function physicsFrame(){let active=balls.filter(b=>b.alive);for(let i=0;i<active.length;i++){let b=active[i];b.x+=b.vx;b.y+=b.vy;b.angle=(b.angle||0)+Math.hypot(b.vx,b.vy)/R;b.vx*=.989;b.vy*=.989;if(Math.abs(b.vx)<.035)b.vx=0;if(Math.abs(b.vy)<.035)b.vy=0;
  if(b.x<R+rail||b.x>W-rail-R){if(firstContact!==null)railAfterContact=true;b.vx*=-.91;b.x=clamp(b.x,R+rail,W-rail-R)}if(b.y<R+rail||b.y>H-rail-R){if(firstContact!==null)railAfterContact=true;b.vy*=-.91;b.y=clamp(b.y,R+rail,H-rail-R)}
