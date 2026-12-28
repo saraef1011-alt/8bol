@@ -31,7 +31,7 @@ export class Room {
     if(m.type==="chat"){const text=String(m.text||"").trim().slice(0,400);if(!text)return;const msg={id:crypto.randomUUID(),type:"chat",token,name:player?.name||"تماشاگر",text,at:Date.now()};this.state.history.push(msg);this.state.history=this.state.history.slice(-100);await this.save();this.broadcast(msg);return;}
     if(m.type==="private"){const text=String(m.text||"").trim().slice(0,300),to=clean(m.to,80);if(!text||!to)return;const target=this.sockets.get(to);if(target)try{target.send(JSON.stringify({type:"private",from:player?.name||"بازیکن",text,at:Date.now()}));}catch{}return;}
     if(m.type==="sticker"){const sticker=String(m.sticker||"").slice(0,12);if(["🎱","👏","🔥","😂","😎","👍","💥","🏆"].includes(sticker))this.broadcast({type:"sticker",name:player?.name||"تماشاگر",sticker});return;}
-    if(m.type==="shot"&&isPlayer&&this.state.phase==="playing"&&this.state.players[this.state.turn]?.token===token){
+    if(m.type==="shot"&&isPlayer&&this.state.phase==="playing"&&!this.state.activeShotBy&&this.state.players[this.state.turn]?.token===token){
       const dx=Number(m.shot?.dx),dy=Number(m.shot?.dy);if(!Number.isFinite(dx)||!Number.isFinite(dy)||Math.hypot(dx,dy)>1800)return;
       this.state.activeShotBy=token;
       this.state.history.push({type:"shot",by:token,shot:{dx,dy},at:Date.now()});this.state.history=this.state.history.slice(-100);await this.save();this.broadcast({type:"shot",by:token,shot:{dx,dy},turn:this.state.turn});return;
