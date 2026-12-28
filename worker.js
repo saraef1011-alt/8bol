@@ -2,7 +2,7 @@ const json=(data,status=200)=>new Response(JSON.stringify(data),{status,headers:
 const clean=(v,n=32)=>String(v??"").replace(/[^\p{L}\p{N}_ -]/gu,"").trim().slice(0,n);
 export class Room {
   constructor(ctx,env){this.ctx=ctx;this.env=env;this.sockets=new Map();this.state=null;this.ready=this.load();}
-  async load(){this.state=await this.ctx.storage.get("state")||{code:"",players:[],spectators:[],balls:[],turn:0,phase:"waiting",groups:{},winner:null,history:[],createdAt:Date.now(),updatedAt:Date.now()};}
+  async load(){this.state=await this.ctx.storage.get("state")||{code:"",players:[],spectators:[],balls:[],turn:0,phase:"waiting",groups:{},winner:null,history:[],activeShotBy:null,createdAt:Date.now(),updatedAt:Date.now()};}
   async save(){this.state.updatedAt=Date.now();await this.ctx.storage.put("state",this.state);}
   async fetch(req){
     await this.ready;
@@ -33,9 +33,26 @@ export class Room {
     if(m.type==="sticker"){const sticker=String(m.sticker||"").slice(0,12);if(["🎱","👏","🔥","😂","😎","👍","💥","🏆"].includes(sticker))this.broadcast({type:"sticker",name:player?.name||"تماشاگر",sticker});return;}
     if(m.type==="shot"&&isPlayer&&this.state.phase==="playing"&&this.state.players[this.state.turn]?.token===token){
       const dx=Number(m.shot?.dx),dy=Number(m.shot?.dy);if(!Number.isFinite(dx)||!Number.isFinite(dy)||Math.hypot(dx,dy)>1800)return;
+      this.state.activeShotBy=token;
       this.state.history.push({type:"shot",by:token,shot:{dx,dy},at:Date.now()});this.state.history=this.state.history.slice(-100);await this.save();this.broadcast({type:"shot",by:token,shot:{dx,dy},turn:this.state.turn});return;
     }
-    if(m.type==="sync"&&isPlayer){if(!Array.isArray(m.balls)||m.balls.length>16)return;this.state.balls=m.balls.map(b=>({x:Number(b.x)||0,y:Number(b.y)||0,vx:Number(b.vx)||0,vy:Number(b.vy)||0,n:Number(b.n)||0,c:String(b.c||"#fff").slice(0,20),alive:!!b.alive}));if(Number.isInteger(m.turn))this.state.turn=Math.max(0,Math.min(1,m.turn));if(m.winner)this.state.winner=clean(m.winner,30);if(m.groups&&typeof m.groups==="object")this.state.groups=m.groups;this.state.phase=this.state.winner?"finished":"playing";await this.save();this.broadcast({type:"state",state:this.publicState()},token);return;}
+    if(m.type==="sync"&&isPlayer){
+      // Only the player who initiated the current shot may publish its settled snapshot.
+      if(this.state.activeShotBy!==token||!Array.isArray(m.balls)||m.balls.length!==16)return;
+      const cleanBalls=[];
+      for(const b of m.balls){
+        const x=Number(b.x),y=Number(b.y),vx=Number(b.vx),vy=Number(b.vy),n=Number(b.n);
+        if(![x,y,vx,vy,n].every(Number.isFinite)||n<0||n>15||!Number.isInteger(n)||Math.abs(x)>2000||Math.abs(y)>1200||Math.abs(vx)>100||Math.abs(vy)>100)return;
+        cleanBalls.push({x,y,vx,vy,n,alive:!!b.alive});
+      }
+      this.state.balls=cleanBalls;
+      if(Number.isInteger(m.turn))this.state.turn=Math.max(0,Math.min(1,m.turn));
+      if(m.winner!==undefined)this.state.winner=m.winner===null?null:clean(m.winner,30);
+      if(m.groups&&typeof m.groups==="object")this.state.groups={0:m.groups[0]||null,1:m.groups[1]||null};
+      this.state.activeShotBy=null;
+      this.state.phase=this.state.winner?"finished":"playing";
+      await this.save();this.broadcast({type:"state",state:this.publicState()},token);return;
+    }
     if(m.type==="rematch"&&isPlayer&&this.state.players[0]?.token===token){this.state.balls=[];this.state.turn=0;this.state.phase=this.state.players.length===2?"playing":"waiting";this.state.groups={};this.state.winner=null;await this.save();this.broadcast({type:"rematch",state:this.publicState()});return;}
     if(m.type==="result"&&isPlayer&&this.state.phase!=="finished"){const winner=clean(m.winner,22);if(winner){this.state.winner=winner;this.state.phase="finished";await this.save();this.broadcast({type:"result",winner});}}
   }
