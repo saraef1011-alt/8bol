@@ -24,7 +24,7 @@ export class Room {
   }
   publicState(){return {...this.state,players:this.state.players.map(p=>({...p})),spectators:this.state.spectators.length};}
   broadcast(m,except=null){const data=JSON.stringify(m);for(const [id,ws] of this.sockets){if(id===except)continue;try{ws.send(data);}catch{this.sockets.delete(id);}}}
-  async disconnect(token){this.sockets.delete(token);const p=this.state.players.find(x=>x.token===token);if(p)p.online=false;const s=this.state.spectators.find(x=>x.token===token);if(s)s.online=false;await this.save();this.broadcast({type:"presence",token,online:false,state:this.publicState()});}
+  async disconnect(token){this.sockets.delete(token);if(this.state.activeShotBy===token)this.state.activeShotBy=null;const p=this.state.players.find(x=>x.token===token);if(p)p.online=false;const s=this.state.spectators.find(x=>x.token===token);if(s)s.online=false;await this.save();this.broadcast({type:"presence",token,online:false,state:this.publicState()});}
   async message(token,raw){
     let m;try{m=JSON.parse(raw);}catch{return;}if(!m||typeof m.type!=="string")return;
     const player=this.state.players.find(p=>p.token===token),isPlayer=!!player;
@@ -53,7 +53,7 @@ export class Room {
       this.state.phase=this.state.winner?"finished":"playing";
       await this.save();this.broadcast({type:"state",state:this.publicState()},token);return;
     }
-    if(m.type==="rematch"&&isPlayer&&this.state.players[0]?.token===token){this.state.balls=[];this.state.turn=0;this.state.phase=this.state.players.length===2?"playing":"waiting";this.state.groups={};this.state.winner=null;await this.save();this.broadcast({type:"rematch",state:this.publicState()});return;}
+    if(m.type==="rematch"&&isPlayer&&this.state.players[0]?.token===token){this.state.balls=[];this.state.activeShotBy=null;this.state.turn=0;this.state.phase=this.state.players.length===2?"playing":"waiting";this.state.groups={};this.state.winner=null;await this.save();this.broadcast({type:"rematch",state:this.publicState()});return;}
     if(m.type==="result"&&isPlayer&&this.state.phase!=="finished"){const winner=clean(m.winner,22);if(winner){this.state.winner=winner;this.state.phase="finished";await this.save();this.broadcast({type:"result",winner});}}
   }
 }
